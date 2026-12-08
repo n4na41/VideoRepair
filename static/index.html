@@ -1,0 +1,310 @@
+<!doctype html>
+<!--
+界面约束 brief（refactoring-ui，Workflow B / V4 重排）：
+检测：全新纯 HTML/CSS/JS，无 Tailwind、组件库或既有设计系统；采用暗色主题，无外部依赖。
+桌面（≥980px）采用"固定视口 + 三栏各自滚动"：页头与导出按钮常驻，画布与时间轴始终同屏可见，调参不再把画面滚出视野。
+工作流只有三步：① 导入两段视频 ② 框选水印区域 ③ 预览并导出；所有次要参数按"用得到才展开"折叠。
+层级：主内容为待修复画面与局部选区；次内容为时间轴与当前步骤所需参数；三级为元数据与说明。
+唯一主要动作：空状态"载入示例视频"；编辑状态页头"导出修复视频"；完成后"下载修复视频"。
+统一 tokens：间距 4/8/12/16/24/32/48，字号 12/14/16/18/24/30，字重400/600，圆角8，边框1/2。
+颜色由 generate_palette.py 生成：neutral 950/900/800 + 100/200/300 三档文字；primary 500；danger 200/900。
+组件只使用 semantic tokens。主画布保持原视频比例；窄屏按素材→画布→参数堆叠，参数分组折叠；所有选择可用数值/键盘完成。
+修复约束：仅替换矩形选区；高质量模式重新编码；无损模式保留选区外解码像素；保留目标音频。
+导出 dialog：主内容为参数与导出画面；次内容为源/输出摘要；唯一主要动作"开始导出"。所有字段都有label。
+导出 dialog 默认只展开"媒体文件 + 基本视频设置"，音频与更多视频参数按需展开；预览与摘要列在桌面端吸顶。
+FFV1仅当尺寸、帧率、场序、像素宽高比保持源时保留选区外像素；预览一直使用原始尺寸，导出变换最后执行。
+主画面中修补框使用实线与"修补"文案，保护轨道使用虚线与"保护"文案；保护优先。
+轨道坐标与关键帧均为目标视频原始像素、绝对秒；在有效时间外不显示、不修补；保留静态regions兼容。
+预览报告明确显示未修补与疑似劣化跳过统计，不把"保留目标"宣称为"修复成功"；不自动操作用户桌面。
+更新入口约束：沿用页脚版本位置与已有 tokens，自动检查仅更新小徽标，不覆盖编辑提示或自动打开弹窗。
+更新弹窗仅按用户操作显示；远端发布名称与说明始终按纯文本呈现，发布页经 GitHub 仓库路径校验后打开。
+-->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#181818">
+  <title>VideoRepair · 视频修复工作台</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-patch" viewBox="0 0 24 24"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 9 5 3-5 3zM7 4v16M17 4v16M3 8h4m10 0h4M3 16h4m10 0h4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/></symbol>
+    <symbol id="i-magic" viewBox="0 0 24 24"><path d="m4 20 12-12 4 4L8 24M15 3v3m-5-2 2 2m8-2-2 2m3 1h3M4 7v4M2 9h4" transform="translate(0 -2)"/></symbol>
+    <symbol id="i-rect" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M2 5h6M5 2v6m11-3h6m-3-3v6M2 19h6m-3-3v6m11-3h6m-3-3v6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14m12-14L8 12l10 7z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M6 5l10 7-10 7z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+  </svg>
+
+  <header class="app-header">
+    <a class="brand" href="/" aria-label="VideoRepair 首页">
+      <span class="brand-mark"><svg><use href="#i-patch"/></svg></span>
+      <span><strong>VideoRepair</strong><span class="brand-subtitle">视频修复工作台</span></span>
+    </a>
+    <div class="header-meta"><span class="local-indicator"></span><span>本机处理</span><span class="header-divider"></span><span id="projectLabel">未载入项目</span></div>
+    <button id="shutdownBtn" class="text-button shutdown-button" type="button">退出工具</button>
+    <button id="exportBtn" class="button primary" type="button" hidden><svg><use href="#i-download"/></svg><span>导出修复视频</span></button>
+  </header>
+
+  <main class="workspace">
+    <aside class="assets-panel" aria-label="素材与项目">
+      <div class="panel-heading"><h2>项目素材</h2></div>
+      <p class="panel-description">用原版中的真实画面，补回水印区域。</p>
+      <details id="importDetails" class="fold import-details" open>
+        <summary><span class="summary-title" id="importSummaryTitle">导入素材</span><span class="summary-hint" id="importSummaryHint">待修复视频 + 原版</span></summary>
+        <div class="details-body">
+        <form id="uploadForm" class="import-form">
+        <label class="file-slot" for="targetFile">
+          <span class="file-icon"><svg><use href="#i-video"/></svg></span>
+          <span class="file-copy"><strong>待修复视频</strong><span id="targetFileName">选择带水印的视频</span></span>
+          <svg class="slot-plus"><use href="#i-plus"/></svg>
+          <input type="file" id="targetFile" accept="video/*,.mkv,.mov,.avi,.m4v,.webm" required>
+        </label>
+        <label class="file-slot" for="referenceFile">
+          <span class="file-icon"><svg><use href="#i-image"/></svg></span>
+          <span class="file-copy"><strong>原版素材</strong><span id="referenceFileName">选择对应的无水印原版</span></span>
+          <svg class="slot-plus"><use href="#i-plus"/></svg>
+          <input type="file" id="referenceFile" accept="video/*,.mkv,.mov,.avi,.m4v,.webm" required>
+        </label>
+        <button id="uploadBtn" class="button secondary full-width" type="submit"><svg><use href="#i-upload"/></svg>载入素材</button>
+      </form>
+
+      <details id="moreImportDetails" class="more-import">
+        <summary>其他载入方式</summary>
+        <button id="sampleBtn" class="text-button sample-link" type="button" hidden>使用提供的两个示例视频 <span aria-hidden="true">↗</span></button>
+        <form id="pathForm" class="stack-form">
+          <label for="targetPath">待修复视频路径</label>
+          <input id="targetPath" type="text" placeholder="D:\\视频\\水印.mp4" autocomplete="off" required>
+          <label for="referencePath">原版素材路径</label>
+          <input id="referencePath" type="text" placeholder="D:\\视频\\原版.mp4" autocomplete="off" required>
+          <button class="button secondary full-width" id="pathBtn" type="submit">载入路径</button>
+        </form>
+      </details>
+        </div>
+      </details>
+
+      <section id="referencePanel" class="reference-panel" hidden>
+        <div class="section-heading"><h3>原版素材</h3><span class="tag">替换来源</span></div>
+        <div class="reference-image-wrap"><img id="referenceImage" alt="当前对应时间的原版画面" draggable="false"><span class="image-label">原版</span></div>
+        <div class="reference-caption"><span id="referenceTime" class="mono">00:00.000</span><span id="referenceEdge" class="edge-note" hidden>边界帧补齐</span></div>
+        <p id="referenceMeta" class="meta-text"></p>
+      </section>
+
+      <div class="workflow-guide" aria-label="使用步骤">
+        <div class="guide-step"><span class="step-index" id="step1">1</span><span><strong>导入两段视频</strong><span>待修复视频 + 原版素材</span></span></div>
+        <div class="guide-step"><span class="step-index" id="step2">2</span><span><strong>框选水印区域</strong><span>只修补选中的局部</span></span></div>
+        <div class="guide-step"><span class="step-index" id="step3">3</span><span><strong>预览并导出</strong><span>保留目标视频的音频</span></span></div>
+      </div>
+      <div class="privacy-note"><svg><use href="#i-lock"/></svg><p>视频在本机处理，素材不会上传到外部服务。</p></div>
+      <footer class="app-footnote"><span>局部合成，不改变镜头内容与时间线。</span><div class="version-actions"><span id="appVersion">本地工作台 · v0.0.1</span><button id="updatesEntryBtn" class="text-button" type="button" aria-haspopup="dialog" aria-controls="updatesDialog">检查更新</button></div><button id="updateBadgeBtn" class="update-badge" type="button" aria-haspopup="dialog" aria-controls="updatesDialog" hidden>发现新版本</button><p id="updateHint" class="update-hint" role="status" aria-live="polite" hidden></p></footer>
+    </aside>
+
+    <section class="editor-panel" aria-label="视频画面与时间轴">
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden><svg><use href="#i-info"/></svg><p id="noticeText"></p><button id="noticeMoreBtn" class="text-button notice-more" type="button" aria-expanded="false" hidden>展开</button><button id="dismissNotice" class="icon-button" aria-label="关闭提示" type="button"><svg><use href="#i-close"/></svg></button></div>
+
+      <div id="emptyState" class="empty-state">
+        <div class="empty-graphic" aria-hidden="true"><div class="empty-film"><span></span><svg><use href="#i-rect"/></svg><span></span></div><span class="empty-patch"><svg><use href="#i-check"/></svg></span></div>
+        <span class="eyebrow">从原版取材 · 只替换局部</span>
+        <h1>修复水印，保留原画面</h1>
+        <p>载入待修复视频与对应的原版素材，在水印位置框选区域。软件会从原版取回这部分画面，合成到目标视频中。</p>
+        <button id="emptySampleBtn" class="button primary" type="button" hidden><svg><use href="#i-video"/></svg>载入示例视频<svg><use href="#i-arrow"/></svg></button>
+        <p id="emptyImportHint" class="empty-hint">先在左侧选择两段视频，即可开始。</p>
+        <div class="empty-features"><span><svg><use href="#i-rect"/></svg>矩形局部替换</span><span><svg><use href="#i-check"/></svg>多区域精确控制</span><span><svg><use href="#i-lock"/></svg>本地处理</span></div>
+      </div>
+
+      <div id="editorContent" class="editor-content" hidden>
+        <div class="viewer-toolbar">
+          <div class="view-tabs" role="group" aria-label="画面显示模式"><button id="targetViewBtn" class="view-tab active" type="button" aria-pressed="true">待修复画面</button><button id="previewViewBtn" class="view-tab" type="button" aria-pressed="false" disabled>修复预览</button></div>
+          <fieldset class="selection-tools" aria-label="新建区域类型"><legend class="sr-only">框选工具</legend><label title="从原版取回选区内的画面"><input id="replaceToolInput" type="radio" name="selectionTool" value="replace" checked><svg><use href="#i-rect"/></svg><span>修补区域</span></label><label title="保护区保留目标画面，不取原版像素"><input id="protectToolInput" type="radio" name="selectionTool" value="protect"><svg><use href="#i-lock"/></svg><span>保护主体</span></label></fieldset>
+          <span class="toolbar-spacer"></span>
+          <span id="viewerResolution" class="meta-text mono"></span>
+          <button id="previewBtn" class="button secondary" type="button"><svg><use href="#i-patch"/></svg><span>预览当前帧</span></button>
+        </div>
+        <div class="viewer-stage" id="viewerStage">
+          <canvas id="videoCanvas" tabindex="0" role="application" aria-label="视频局部选区编辑器" aria-describedby="canvasHelp"></canvas>
+          <div id="frameLoading" class="frame-loading" hidden><span class="spinner"></span><span id="frameLoadingText">正在载入画面…</span></div>
+          <div class="viewer-corner-label" id="viewerLabel">待修复画面</div>
+          <div id="viewerEmpty" class="viewer-empty" hidden>画面暂不可用，请重新定位时间。</div>
+        </div>
+        <div class="canvas-footer"><span><span class="selection-dot"></span><span id="selectionSummary">尚未选择修复区域</span></span><button id="toggleRegionsBtn" class="text-button" type="button" aria-pressed="true">隐藏选区</button></div>
+        <p id="canvasHelp" class="canvas-help">拖动框选区域 · Shift + 拖动可叠加 · 方向键微调 · Delete 删除</p>
+
+        <section class="timeline" aria-label="视频时间轴">
+          <div class="timeline-heading"><div><svg><use href="#i-video"/></svg><h2>目标视频</h2><span id="targetName" class="timeline-file"></span></div><span id="durationLabel" class="mono meta-text"></span></div>
+          <div class="filmstrip-wrap"><div id="filmstrip" class="filmstrip" aria-hidden="true"></div><div id="playhead" class="playhead" aria-hidden="true"></div><input id="timeSlider" class="timeline-slider" type="range" min="0" max="1" step="0.04" value="0" aria-label="当前视频时间"></div>
+          <div id="timelineRuler" class="timeline-ruler mono" aria-hidden="true"></div>
+          <div class="transport"><div class="transport-buttons"><button id="prevFrameBtn" class="icon-button" type="button" aria-label="上一帧" title="上一帧"><svg><use href="#i-prev"/></svg></button><label for="timeInput" class="sr-only">定位时间（秒）</label><input id="timeInput" class="time-input mono" type="number" min="0" step="0.001" value="0" aria-label="定位时间（秒）"><span class="time-unit">秒</span><button id="nextFrameBtn" class="icon-button" type="button" aria-label="下一帧" title="下一帧"><svg><use href="#i-next"/></svg></button></div><span class="frame-position mono" id="framePosition">第 1 帧</span></div>
+        </section>
+
+        <section id="previewReport" class="preview-report" aria-label="当前帧修复报告" hidden><div class="section-heading"><h3>当前帧修复报告</h3><span id="previewReportBadge" class="tag"></span></div><p id="previewReportText"></p><p class="field-hint">保护区始终保留目标。跳过的像素仍可能含水印或字幕，需检查原版素材与手动选区；预览不包含导出缩放和压缩。</p></section>
+      </div>
+    </section>
+
+    <aside class="inspector-panel" aria-label="修复参数">
+      <div class="panel-heading"><h2>修复设置</h2></div>
+      <div id="inspectorEmpty" class="inspector-empty"><svg><use href="#i-patch"/></svg><p>载入素材后，可检测水印、微调选区并设置导出方式。</p></div>
+      <div id="inspectorContent" hidden>
+        <section class="inspector-section alignment-section">
+          <div class="section-heading"><h3>素材对齐</h3><span id="alignmentBadge" class="tag">待检测</span></div>
+          <button id="analyzeBtn" class="button secondary full-width" type="button"><svg><use href="#i-magic"/></svg><span>自动对齐与检测</span></button>
+          <p class="field-hint">自动匹配时间与位置，并建议修补区与保护区；不进行文字识别，请人工检查。</p>
+          <div class="inline-field offset-field"><label for="offsetInput">原版时间偏移</label><span><input id="offsetInput" type="number" value="0" step="0.001"><span class="unit">秒</span></span></div>
+          <p class="field-hint">原版时间 = 当前时间 + 偏移值</p>
+        </section>
+
+        <section class="inspector-section">
+          <div class="section-heading"><h3>修补区域 <span id="regionCount" class="count">0</span></h3><button id="addRegionBtn" class="text-button" type="button"><svg><use href="#i-plus"/></svg>添加</button></div>
+          <p id="regionEmpty" class="field-hint region-empty">在画面上拖动框选，或点击“添加”后输入坐标。</p>
+          <div id="regionList" class="region-list" aria-label="修复区域列表"></div>
+          <p id="coordinateSelectionLabel" class="field-hint" hidden></p>
+          <fieldset id="regionCoordinates" class="coordinate-fields" hidden><legend class="sr-only">选中区域坐标，单位为视频原始像素</legend><label>X<input id="regionX" type="number" min="0" step="1"></label><label>Y<input id="regionY" type="number" min="0" step="1"></label><label>宽<input id="regionWidth" type="number" min="1" step="1"></label><label>高<input id="regionHeight" type="number" min="1" step="1"></label></fieldset>
+          <div class="inline-field feather-field"><label for="featherInput">边缘羽化</label><span><input id="featherInput" type="number" min="0" max="80" step="1" value="3"><span class="unit">px</span></span></div>
+          <p class="field-hint">向选区内部过渡，选区外画面不参与修补。</p>
+          <label class="checkbox-label"><input id="colorMatchInput" type="checkbox"><span>匹配选区颜色</span></label>
+        </section>
+
+        <details id="tracksDetails" class="inspector-section fold">
+          <summary><span class="summary-title">动态轨道与保护 <span id="trackCount" class="count">0</span></span><span class="summary-hint">移动文字 · 字幕</span></summary>
+          <div class="details-body">
+            <div class="track-actions">
+              <button id="convertTrackBtn" class="button secondary" type="button">转为关键帧轨道</button>
+              <button id="autoTrackBtn" class="button secondary" type="button"><span>自动跟踪当前框</span></button>
+              <button id="addProtectTrackBtn" class="button secondary" type="button"><svg><use href="#i-lock"/></svg><span>加保护区</span></button>
+            </div>
+            <p class="field-hint">移动文字可先框住，再按当前时间前后最多 30 秒分段跟踪；成功后静态框转为轨道。需检查遮挡、切镜和字幕切换。</p>
+            <p id="trackEmpty" class="field-hint region-empty">硬字幕或移动文字可用关键帧修补。原版有马赛克的主体，请先框为保护区。</p>
+            <div id="trackList" class="track-list" aria-label="动态修补与保护轨道列表"></div>
+            <div id="trackEditor" class="track-editor" hidden>
+              <label class="field-label" for="trackNameInput">轨道名称 <span id="trackActiveLabel"></span></label><input id="trackNameInput" type="text" maxlength="80" autocomplete="off">
+              <div class="field-pair"><label for="trackModeInput">轨道用途<select id="trackModeInput"><option value="replace">修补 · 从原版取材</option><option value="protect">保护 · 保留目标</option></select></label><label for="trackInterpolationInput">关键帧之间<select id="trackInterpolationInput"><option value="linear">线性移动</option><option value="hold">保持上一关键帧</option></select></label></div>
+              <div class="field-pair"><label for="trackStartInput">生效起点 · 秒<input id="trackStartInput" type="number" min="0" step="0.001" value="0"></label><label for="trackEndInput">生效终点 · 秒<input id="trackEndInput" type="number" min="0" step="0.001" placeholder="至视频结束"></label></div>
+              <p class="field-hint">在起点生效、终点停止；时间范围外不延伸轨道。</p>
+              <div class="section-heading keyframe-heading"><h4>关键帧 <span id="keyframeCount" class="count">0</span></h4><span id="keyframeTimeLabel" class="mono meta-text"></span></div>
+              <button id="upsertKeyframeBtn" class="button secondary full-width" type="button">添加 / 更新当前时间关键帧</button>
+              <p class="field-hint">定位目标时间，在画面或上方坐标中调整框的位置与大小；会保存为该时间的关键帧。</p>
+              <div id="keyframeList" class="keyframe-list" aria-label="轨道关键帧"></div>
+              <details class="keyframe-json-details"><summary>批量编辑关键帧 JSON</summary><label for="keyframeJsonInput" class="sr-only">关键帧 JSON 数组</label><textarea id="keyframeJsonInput" rows="6" spellcheck="false" placeholder='[{"time":0,"x":0,"y":0,"width":100,"height":50}]'></textarea><button id="applyKeyframeJsonBtn" class="button secondary full-width" type="button">应用关键帧</button></details>
+            </div>
+          </div>
+        </details>
+
+        <details id="donorDetails" class="inspector-section fold">
+          <summary><span class="summary-title">修补方式与素材检查</span><span class="summary-hint">字幕 · 文字</span></summary>
+          <div class="details-body">
+            <label class="field-label" for="maskModeInput">选区内的替换方式</label><select id="maskModeInput"><option value="rectangle">整块矩形替换</option><option value="difference">差分字形 · 字幕 / 文字</option></select>
+            <div id="differenceThresholdField" hidden><label class="field-label" for="differenceThresholdInput">差分阈值 <span>2–128</span></label><input id="differenceThresholdInput" type="number" min="2" max="128" step="1" value="18"><p class="field-hint">仅在选区内替换与原版存在差异的像素；运动、错位或马赛克也会产生差异，请检查预览。</p></div>
+            <label class="checkbox-label"><input id="donorGuardInput" type="checkbox" checked><span>检查原版疑似马赛克 / 劣化</span></label>
+            <p class="field-hint">疑似劣化时优先保留目标。自动检测可能遗漏；手动保护区才保证不回填原版像素。</p>
+            <details class="guard-details"><summary>素材检查参数</summary><div class="field-pair"><label for="donorThresholdInput">判定阈值<input id="donorThresholdInput" type="number" min="0.1" max="0.99" step="0.01" value="0.65"></label><label for="donorBlockSizeInput">检测块 · px<input id="donorBlockSizeInput" type="number" min="8" max="64" step="1" value="16"></label></div><label class="field-label" for="unsafePolicyInput">原版可疑或信心不足时</label><select id="unsafePolicyInput"><option value="keep_target">保留目标并报告未修补</option><option value="error">停止处理并报错</option></select></details>
+          </div>
+        </details>
+
+        <details class="advanced-settings inspector-section fold"><summary><span class="summary-title">精细对齐与时间范围</span><span class="summary-hint">缩放 · 位移 · 起止</span></summary><div class="details-body advanced-content">
+          <label class="field-label" for="scaleInput">素材缩放 <span>倍</span></label><input id="scaleInput" type="number" value="1" min="0.1" max="10" step="0.001">
+          <div class="field-pair"><label>水平位移 · px<input id="shiftXInput" type="number" value="0" step="1"></label><label>垂直位移 · px<input id="shiftYInput" type="number" value="0" step="1"></label></div>
+          <p class="field-hint">原版先适配目标尺寸，再以中心缩放、平移。</p>
+          <div class="field-pair"><label>起点 · 秒<input id="startInput" type="number" min="0" value="0" step="0.001"></label><label>终点 · 秒<input id="endInput" type="number" min="0" placeholder="至视频结束" step="0.001"></label></div>
+          <label class="field-label" for="edgeModeInput">原版素材时间不足时</label><select id="edgeModeInput"><option value="hold">使用原版首帧 / 尾帧补齐</option><option value="error">停止处理并报错</option></select>
+          <p class="field-hint">补齐仅发生在所选区域；时间不足的片段可能出现静止画面。</p>
+        </div></details>
+
+        <div class="export-dock">
+          <section class="output-section" aria-label="导出方式">
+            <div class="export-dock-copy"><p id="exportQuickSummary" class="export-quick-summary">H.264 · 匹配源 · 高质量</p><div class="audio-note"><svg><use href="#i-check"/></svg><span id="audioNote">保留目标视频音频</span></div></div>
+            <button id="exportSettingsBtn" class="text-button" type="button">格式与导出设置 <svg><use href="#i-chevron"/></svg></button>
+          </section>
+          <section id="jobPanel" class="job-panel" aria-label="导出任务" hidden><div class="section-heading"><h3 id="jobTitle">正在导出</h3><span id="jobPercent" class="mono">0%</span></div><progress id="jobProgress" max="1" value="0" aria-label="视频导出进度"></progress><p id="jobMessage" class="field-hint" aria-live="polite"></p><p id="jobStats" class="field-hint" hidden></p><p id="jobOutputPath" class="output-path" hidden></p><button id="cancelJobBtn" class="text-button" type="button">取消导出</button><a id="downloadLink" class="button primary full-width" hidden><svg><use href="#i-download"/></svg>下载修复视频</a><button id="revealOutputBtn" class="button secondary full-width" type="button" hidden>在文件夹中显示</button></section>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="exportDialog" class="export-dialog" aria-labelledby="exportDialogTitle">
+    <header class="export-header"><div><span class="eyebrow">媒体导出</span><h2 id="exportDialogTitle">导出设置</h2></div><button id="closeExportBtn" class="icon-button" type="button" aria-label="关闭导出设置"><svg><use href="#i-close"/></svg></button></header>
+    <form id="exportForm" novalidate>
+      <div class="export-body">
+        <div class="export-settings-column">
+          <section class="export-section media-section" aria-labelledby="mediaTitle">
+            <div class="section-heading"><h3 id="mediaTitle">媒体文件</h3><span class="tag">保存到本机</span></div>
+            <div class="export-form-group"><label for="outputNameInput">文件名</label><input id="outputNameInput" type="text" maxlength="180" placeholder="视频名_修复.mp4" autocomplete="off"><p class="field-hint">扩展名随格式更新；同名文件会提示，请修改文件名。</p></div>
+            <div class="export-form-group"><label for="outputDirInput">保存目录</label><div class="input-with-action"><input id="outputDirInput" type="text" placeholder="默认保存到下载文件夹" autocomplete="off"><button id="pickDirectoryBtn" class="button secondary" type="button">选择</button></div><p id="directoryHint" class="field-hint">可输入本机的完整文件夹路径。</p></div>
+            <div class="export-form-group"><label for="exportPresetInput">预设</label><div class="input-with-action"><select id="exportPresetInput"><option value="source_high">匹配源 · 高质量</option><option value="source_medium">匹配源 · 中等质量</option><option value="1080p">全高清 1080p</option><option value="720p">高清 720p</option><option value="4k">超高清 4K</option><option value="lossless">FFV1 · 源像素无损</option><option value="custom">自定义</option></select><button id="toggleSavePresetBtn" class="icon-button" type="button" aria-label="保存自定义预设" title="保存自定义预设"><svg><use href="#i-plus"/></svg></button></div><div id="savePresetRow" class="save-preset-row" hidden><label class="sr-only" for="presetNameInput">自定义预设名称</label><input id="presetNameInput" type="text" placeholder="输入预设名称" maxlength="40"><button id="savePresetBtn" class="button secondary" type="button">保存</button><button id="deletePresetBtn" class="icon-button" type="button" aria-label="删除选中的自定义预设" title="删除选中的自定义预设"><svg><use href="#i-trash"/></svg></button></div></div>
+            <div class="export-form-group"><label for="exportContainerInput">格式 / 封装</label><select id="exportContainerInput"><option value="mp4">MP4</option><option value="mov">QuickTime MOV</option><option value="mkv">Matroska MKV</option><option value="m4a">M4A · 仅音频</option><option value="wav">WAV · 仅音频</option></select></div>
+          </section>
+
+          <section class="export-section export-av-section" aria-labelledby="videoSectionTitle">
+            <div class="export-section-toggle"><button id="videoSectionToggle" class="section-disclosure" type="button" aria-expanded="true" aria-controls="videoExportFields"><svg><use href="#i-chevron"/></svg><h3 id="videoSectionTitle">视频</h3></button><label class="switch"><input id="videoEnabledInput" type="checkbox" checked aria-label="导出视频"><span aria-hidden="true"></span></label></div>
+            <fieldset id="videoExportFields" class="export-fields">
+              <legend class="sr-only">视频导出参数</legend>
+              <div class="export-form-group"><label for="videoCodecInput">视频编码</label><select id="videoCodecInput"><option value="h264">H.264 / AVC</option><option value="hevc">H.265 / HEVC</option><option value="ffv1">FFV1 · 无损</option></select></div>
+              <div class="export-subheading"><h4>基本视频设置</h4><button id="matchAllSourceBtn" class="text-button" type="button">匹配源</button></div>
+              <label class="checkbox-label export-match"><input id="matchSizeInput" type="checkbox" checked><span>分辨率匹配源</span></label>
+              <div class="field-pair"><label for="exportWidthInput">宽度 · px<input id="exportWidthInput" type="number" min="2" max="8192" step="1" disabled></label><label for="exportHeightInput">高度 · px<input id="exportHeightInput" type="number" min="2" max="8192" step="1" disabled></label></div>
+              <p class="field-hint">修复选区以源像素定义，输出缩放在合成后执行。</p>
+              <div class="export-form-group"><div class="label-with-check"><label for="exportFpsInput">帧率 · fps</label><label class="checkbox-label"><input id="matchFpsInput" type="checkbox" checked><span>匹配源</span></label></div><input id="exportFpsInput" type="number" min="1" max="240" step="0.001" list="frameRates" disabled><datalist id="frameRates"><option value="23.976"><option value="24"><option value="25"><option value="29.97"><option value="30"><option value="50"><option value="59.94"><option value="60"></datalist></div>
+              <p id="losslessNote" class="export-callout" hidden>FFV1 使用无损编码。仅当尺寸、帧率、场序及像素宽高比均保持源设置时，保留选区外的解码像素。</p>
+              <details id="videoAdvancedDetails" class="export-advanced">
+                <summary>更多视频参数 <span class="summary-hint">场序 · 像素比例 · 码率</span></summary>
+                <div class="export-form-group"><label for="fieldOrderInput">场序</label><select id="fieldOrderInput"><option value="progressive">逐行扫描</option><option value="tff">上场优先</option><option value="bff">下场优先</option></select><p id="fieldOrderHint" class="field-hint" hidden>隔行导出请选择 H.264。</p></div>
+                <div class="export-form-group"><label for="pixelAspectInput">像素宽高比</label><input id="pixelAspectInput" type="text" value="1:1" list="pixelAspects" placeholder="例如 1:1 或 4:3" autocomplete="off"><datalist id="pixelAspects"><option value="1:1"><option value="4:3"><option value="16:15"><option value="64:45"></datalist></div>
+                <div id="compressedVideoFields">
+                  <div class="export-subheading"><h4>编码与码率</h4></div>
+                  <div class="export-form-group"><label for="encoderPresetInput">编码速度</label><select id="encoderPresetInput"><option value="ultrafast">极快 · 文件较大</option><option value="veryfast" selected>很快</option><option value="fast">快</option><option value="medium">中等</option><option value="slow">慢 · 压缩更充分</option></select></div>
+                  <div class="export-form-group"><label for="rateControlInput">码率编码</label><select id="rateControlInput"><option value="crf">恒定质量 CRF</option><option value="vbr">可变码率 VBR</option><option value="cbr">恒定码率 CBR</option></select></div>
+                  <div id="crfField" class="export-form-group"><label for="crfInput">CRF 质量值 <span>越低越清晰</span></label><input id="crfInput" type="number" min="0" max="51" step="1" value="16"></div>
+                  <div id="bitrateFields" class="field-pair" hidden><label for="videoBitrateInput">目标码率 · Mbps<input id="videoBitrateInput" type="number" min="0.05" max="500" step="0.05" value="12"></label><label id="maxBitrateField" for="maxBitrateInput">最大码率 · Mbps<input id="maxBitrateInput" type="number" min="0.05" max="500" step="0.05" value="20"></label></div>
+                  <p class="field-hint">H.264 / HEVC 会重新编码整个画面，选区外像素可能有压缩差异。</p>
+                </div>
+              </details>
+            </fieldset>
+          </section>
+
+          <section class="export-section export-av-section" aria-labelledby="audioSectionTitle">
+            <div class="export-section-toggle"><button id="audioSectionToggle" class="section-disclosure" type="button" aria-expanded="false" aria-controls="audioExportFields"><svg><use href="#i-chevron"/></svg><h3 id="audioSectionTitle">音频</h3></button><label class="switch"><input id="audioEnabledInput" type="checkbox" checked aria-label="导出音频"><span aria-hidden="true"></span></label></div>
+            <fieldset id="audioExportFields" class="export-fields" hidden><legend class="sr-only">音频导出参数</legend><p id="noAudioNote" class="export-callout" hidden>目标视频没有音轨，无法导出音频。</p>
+              <div class="export-form-group"><label for="audioCodecInput">音频编码</label><select id="audioCodecInput"><option value="aac">AAC</option><option value="copy">复制源音频 · 不重新编码</option><option value="pcm_s16le">PCM · 16 位</option></select></div>
+              <div class="export-form-group"><label for="sampleRateInput">采样率 · Hz</label><select id="sampleRateInput"><option value="">匹配源</option><option value="8000">8000</option><option value="11025">11025</option><option value="12000">12000</option><option value="16000">16000</option><option value="22050">22050</option><option value="24000">24000</option><option value="32000">32000</option><option value="44100">44100</option><option value="48000" selected>48000</option><option value="64000">64000</option><option value="88200">88200</option><option value="96000">96000</option></select></div>
+              <div class="export-form-group"><label for="audioChannelsInput">声道</label><select id="audioChannelsInput"><option value="0">匹配源</option><option value="1">单声道</option><option value="2" selected>立体声</option></select></div>
+              <div class="export-form-group"><label for="audioBitrateInput">音频码率 · kbps</label><input id="audioBitrateInput" type="number" min="32" max="512" step="1" value="192" list="audioBitrates"><datalist id="audioBitrates"><option value="64"><option value="96"><option value="128"><option value="192"><option value="256"><option value="320"><option value="512"></datalist></div><p id="audioCodecHint" class="field-hint">导出目标视频的音轨，原版素材音频不参与合成。</p>
+            </fieldset>
+          </section>
+        </div>
+
+        <aside class="export-preview-column" aria-label="导出画面与参数摘要">
+          <div class="export-preview-header"><h3>画面预览</h3><span class="tag">原始尺寸合成</span></div>
+          <div class="export-preview-stage"><canvas id="exportPreviewCanvas" aria-label="当前帧局部合成预览"></canvas></div>
+          <p id="exportPreviewCaption" class="field-hint">画面显示当前帧；导出分辨率与帧率以设置为准。</p>
+          <section class="export-summary-section"><h3>源</h3><p id="sourceExportSummary" class="export-summary-text"></p></section>
+          <section class="export-summary-section"><h3>输出</h3><p id="outputExportSummary" class="export-summary-text"></p><p id="exportPreservationNote" class="field-hint"></p></section>
+          <div class="export-summary-section"><span class="field-label">预计文件大小</span><strong id="estimatedSize" class="estimate-value">—</strong><p class="field-hint">按码率估算；实际大小取决于画面内容与编码方式。</p></div>
+        </aside>
+      </div>
+      <footer class="export-footer"><p id="exportValidation" class="export-validation" role="status" aria-live="polite">所有媒体在本机处理。</p><div><button id="cancelExportBtn" class="button secondary" type="button">取消</button><button id="startExportBtn" class="button primary" type="submit"><svg><use href="#i-download"/></svg><span>开始导出</span></button></div></footer>
+    </form>
+  </dialog>
+  <dialog id="updatesDialog" class="updates-dialog" aria-labelledby="updatesDialogTitle" aria-describedby="updateStatusText">
+    <header class="updates-header"><div><span class="eyebrow">VideoRepair</span><h2 id="updatesDialogTitle">版本与更新</h2></div><button id="closeUpdatesBtn" class="icon-button" type="button" aria-label="关闭版本与更新"><svg><use href="#i-close"/></svg></button></header>
+    <div class="updates-content">
+      <dl class="update-versions"><div><dt>当前版本</dt><dd id="currentVersionLabel">v0.0.1</dd></div><div><dt>最新发布</dt><dd id="latestVersionLabel">尚未检查</dd></div></dl>
+      <section class="update-status" aria-live="polite" aria-atomic="true"><h3 id="updateStatusTitle">检查软件更新</h3><p id="updateStatusText">检查 GitHub 仓库是否有新版本发布。</p></section>
+      <p id="updateCheckedAt" class="meta-text" hidden></p>
+      <section id="releaseNotesSection" class="release-notes-section" aria-labelledby="releaseNotesTitle" hidden><h3 id="releaseNotesTitle">发布说明</h3><p id="releaseName" class="release-name" hidden></p><pre id="releaseNotes" class="release-notes"></pre></section>
+      <p class="updates-repository">发布来源：github.com/n4na41/VideoRepair</p>
+    </div>
+    <footer class="updates-footer"><button id="checkUpdatesBtn" class="button secondary" type="button">重新检查</button><button id="openReleaseBtn" class="button primary" type="button" hidden>打开发布页 <span aria-hidden="true">↗</span></button></footer>
+  </dialog>
+</body>
+</html>
